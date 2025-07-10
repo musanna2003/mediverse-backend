@@ -63,6 +63,11 @@ async function run() {
             query.offer = true;
             }
 
+            // 🟡 Filter by seller email
+            if (sellerEmail) {
+              query.sellerEmail = sellerEmail;
+            }
+
             // 🔵 Sorting logic
             let sortOption = {};
             if (sort === 'price_asc') {
