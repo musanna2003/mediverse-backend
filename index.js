@@ -180,13 +180,24 @@ async function run() {
       const result = await usersCollection.insertOne(user);
       res.send(result);
     });
+
+    // GET all
+    app.get('/users', async (req, res) => {
+      const { role } = req.query;
+      const users = await usersCollection.find({ role }).toArray();
+      res.send(users);
+    });
+
     
     
     // Get user by email
-    app.post('/users/profile', async (req, res) => {
-      const { email } = req.body;
+    app.get('/users/profile', async (req, res) => {
+      const { email } = req.query;
+      if (!email) return res.status(400).send({ message: 'Email is required' });
+
       const user = await usersCollection.findOne({ email });
       if (user) return res.send(user);
+
       res.status(404).send({ message: 'User not found' });
     });
 
@@ -205,7 +216,10 @@ async function run() {
       }
     });
 
-
+  //Sellers cillection
+    const sellersCollection = client.db('ph_assignment_12').collection('users'); 
+    //POST Sellers
+    
 
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
