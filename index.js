@@ -7,10 +7,11 @@ require('dotenv').config();
 const cookieParser = require('cookie-parser');
 
 //middle ware
-app.use(cors({
-    origin: ['https://ph-assignment-11-56f1e.web.app', 'https://your-frontend.vercel.app'], // ✅ Frontend URL
-    credentials: true
-}));
+// app.use(cors({
+//     origin: ['https://ph-assignment-11-56f1e.web.app', 'https://your-frontend.vercel.app'], // ✅ Frontend URL
+//     credentials: true
+// }));
+app.use(cors());
 app.use(express.json());
 app.use(cookieParser());
 
@@ -45,7 +46,7 @@ async function run() {
     //dynamic get api
     app.get('/products', async (req, res) => {
         try {
-            const { search, category, offer, sort } = req.query;
+            const { search, category, offer, sort,sellerEmail } = req.query;
             const query = {};
 
             // 🟡 Filter: search by name (case-insensitive)
@@ -134,6 +135,74 @@ async function run() {
             console.error('Failed to delete product:', error);
             res.status(500).send({ message: 'Internal Server Error' });
         }
+    });
+
+    //PATCH api
+    app.patch('/products/:id', async (req, res) => {
+      try {
+        const id = req.params.id;
+        const updatedProduct = req.body;
+
+        const filter = { _id: new ObjectId(id) };
+        const updateDoc = {
+          $set: updatedProduct, // Will update only the fields sent in the request
+        };
+
+        const result = await productsCollection.updateOne(filter, updateDoc);
+
+        if (result.matchedCount === 0) {
+          return res.status(404).send({ message: 'Product not found' });
+        }
+
+        res.send({
+          message: 'Product updated successfully',
+          modifiedCount: result.modifiedCount,
+        });
+      } catch (error) {
+        console.error('Failed to update product:', error);
+        res.status(500).send({ message: 'Internal Server Error' });
+      }
+    });
+
+
+
+ //user collection
+   const usersCollection = client.db('ph_assignment_12').collection('users');
+    // POST api
+    app.post('/users', async (req, res) => {
+      const user = req.body;
+      const existing = await usersCollection.findOne({ email: user.email });
+
+      if (existing) {
+        return res.send({ message: 'User already exists' });
+      }
+
+      const result = await usersCollection.insertOne(user);
+      res.send(result);
+    });
+    
+    
+    // Get user by email
+    app.post('/users/profile', async (req, res) => {
+      const { email } = req.body;
+      const user = await usersCollection.findOne({ email });
+      if (user) return res.send(user);
+      res.status(404).send({ message: 'User not found' });
+    });
+
+    // Update user info
+    app.put('/users/update', async (req, res) => {
+      try {
+        const { email, _id, ...updates } = req.body; // explicitly exclude _id
+        const result = await usersCollection.updateOne(
+          { email },
+          { $set: updates }
+        );
+        res.send(result);
+      } catch (error) {
+        console.error('Update error:', error);
+        res.status(500).send({ message: 'Internal Server Error' });
+      }
     });
 
 
