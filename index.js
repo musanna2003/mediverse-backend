@@ -184,7 +184,7 @@ async function run() {
     // GET all
     app.get('/users', async (req, res) => {
       const { role } = req.query;
-      const users = await usersCollection.find({ role }).toArray();
+      const users = await usersCollection.find().toArray();
       res.send(users);
     });
 
@@ -237,6 +237,34 @@ async function run() {
         res.status(500).send({ message: "Internal server error" });
       }
     });
+
+    //GET api
+    app.get('/seller', async (req, res) => {
+      const { state } = req.query;
+      const query = state ? { state } : {};
+      const sellers = await sellersCollection.find(query).toArray();
+      res.send(sellers);
+    });
+
+    //DELETE api
+    app.delete('/seller/:email', async (req, res) => {
+      const email = req.params.email;
+
+      try {
+        const result = await sellersCollection.deleteOne({ email });
+
+        if (result.deletedCount > 0) {
+          res.send({ success: true, message: 'Seller deleted successfully' });
+        } else {
+          res.status(404).send({ success: false, message: 'Seller not found' });
+        }
+      } catch (err) {
+        console.error('Delete error:', err);
+        res.status(500).send({ success: false, message: 'Internal Server Error' });
+      }
+    });
+
+
 
 
     // Send a ping to confirm a successful connection
