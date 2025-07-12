@@ -217,9 +217,27 @@ async function run() {
     });
 
   //Sellers cillection
-    const sellersCollection = client.db('ph_assignment_12').collection('users'); 
+    const sellersCollection = client.db('ph_assignment_12').collection('sellers'); 
     //POST Sellers
-    
+    app.post('/sellers', async (req, res) => {
+      try {
+        const seller = req.body;
+
+        // Check if the seller already exists
+        const exists = await sellersCollection.findOne({ email: seller.email });
+
+        if (exists) {
+          return res.status(409).send({ message: "Seller already exists" });
+        }
+
+        const result = await sellersCollection.insertOne(seller);
+        res.send(result); // result.insertedId can be used on frontend
+      } catch (error) {
+        console.error("Error saving seller:", error);
+        res.status(500).send({ message: "Internal server error" });
+      }
+    });
+
 
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
