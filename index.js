@@ -264,6 +264,32 @@ async function run() {
       }
     });
 
+    //PUT seller
+    app.put('/seller/state', async (req, res) => {
+      try {
+        const { email, state } = req.body;
+
+        if (!email || !state) {
+          return res.status(400).send({ success: false, message: 'Email and state are required.' });
+        }
+
+        const result = await sellersCollection.updateOne(
+          { email },
+          { $set: { state } }
+        );
+
+        if (result.modifiedCount > 0) {
+          res.send({ success: true, message: 'Seller state updated successfully.' });
+        } else {
+          res.status(404).send({ success: false, message: 'Seller not found or already updated.' });
+        }
+      } catch (error) {
+        console.error('Error updating seller state:', error);
+        res.status(500).send({ success: false, message: 'Internal Server Error' });
+      }
+    });
+
+
 
 
 
