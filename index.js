@@ -289,6 +289,77 @@ async function run() {
       }
     });
 
+  // cart related api//
+    // GET api for cart//
+    app.get('/cart', async (req, res) => {
+  try {
+    const email = req.query.email;
+
+    if (!email) {
+      return res.status(400).send({ error: 'Email is required' });
+    }
+
+    // Get user from DB
+    const user = await usersCollection.findOne({ email });
+    if (!user || !Array.isArray(user.cart)) {
+      return res.status(404).send({ error: 'User or cart not found' });
+    }
+
+    const cartItems = user.cart; // Expected format: [{ p_id: "...", qty: 2 }]
+
+    // Validate and convert product IDs
+    const isValidObjectId = (id) =>
+      typeof id === 'string' && /^[0-9a-fA-F]{24}$/.test(id);
+
+    const validProductIds = cartItems
+      .map(item => item?.p_id)
+      .filter(id => isValidObjectId(id))
+      .map(id => new ObjectId(id));
+
+    // Fetch products from DB
+    const products = await productsCollection.find({
+      _id: { $in: validProductIds }
+    }).toArray();
+
+    // Attach quantity from cart to products
+    const cartWithDetails = products.map(product => {
+      const item = cartItems.find(i =>
+        i?.p_id?.toString() === product?._id?.toString()
+      );
+      return {
+        ...product,
+        qty: item?.qty || 1
+      };
+    });
+
+    res.send(cartWithDetails);
+  } catch (error) {
+    console.error("❌ /cart error:", error.message);
+    res.status(500).send({ error: 'Server error' });
+  }
+});
+    // POST cart//
+    app.post('/cart', async (req, res) => {
+      try {
+        const { email, p_id, qty } = req.body;
+
+        if (!email || !p_id) {
+          return res.status(400).send({ error: 'Email and product ID are required.' });
+        }
+
+        const result = await usersCollection.updateOne(
+          { email },
+          { $push: { cart: { p_id, qty } } }
+        );
+
+        res.send({ message: 'Added to cart', result });
+      } catch (error) {
+        console.error('❌ Add to cart failed:', error);
+        res.status(500).send({ error: 'Internal server error' });
+      }
+    });
+
+
 
 
 
