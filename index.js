@@ -292,52 +292,52 @@ async function run() {
   // cart related api//
     // GET api for cart//
     app.get('/cart', async (req, res) => {
-  try {
-    const email = req.query.email;
+      try {
+        const email = req.query.email;
 
-    if (!email) {
-      return res.status(400).send({ error: 'Email is required' });
-    }
+        if (!email) {
+          return res.status(400).send({ error: 'Email is required' });
+        }
 
-    // Get user from DB
-    const user = await usersCollection.findOne({ email });
-    if (!user || !Array.isArray(user.cart)) {
-      return res.status(404).send({ error: 'User or cart not found' });
-    }
+        // Get user from DB
+        const user = await usersCollection.findOne({ email });
+        if (!user || !Array.isArray(user.cart)) {
+          return res.status(404).send({ error: 'User or cart not found' });
+        }
 
-    const cartItems = user.cart; // Expected format: [{ p_id: "...", qty: 2 }]
+        const cartItems = user.cart; // Expected format: [{ p_id: "...", qty: 2 }]
 
-    // Validate and convert product IDs
-    const isValidObjectId = (id) =>
-      typeof id === 'string' && /^[0-9a-fA-F]{24}$/.test(id);
+        // Validate and convert product IDs
+        const isValidObjectId = (id) =>
+          typeof id === 'string' && /^[0-9a-fA-F]{24}$/.test(id);
 
-    const validProductIds = cartItems
-      .map(item => item?.p_id)
-      .filter(id => isValidObjectId(id))
-      .map(id => new ObjectId(id));
+        const validProductIds = cartItems
+          .map(item => item?.p_id)
+          .filter(id => isValidObjectId(id))
+          .map(id => new ObjectId(id));
 
-    // Fetch products from DB
-    const products = await productsCollection.find({
-      _id: { $in: validProductIds }
-    }).toArray();
+        // Fetch products from DB
+        const products = await productsCollection.find({
+          _id: { $in: validProductIds }
+        }).toArray();
 
-    // Attach quantity from cart to products
-    const cartWithDetails = products.map(product => {
-      const item = cartItems.find(i =>
-        i?.p_id?.toString() === product?._id?.toString()
-      );
-      return {
-        ...product,
-        qty: item?.qty || 1
-      };
+        // Attach quantity from cart to products
+        const cartWithDetails = products.map(product => {
+          const item = cartItems.find(i =>
+            i?.p_id?.toString() === product?._id?.toString()
+          );
+          return {
+            ...product,
+            qty: item?.qty || 1
+          };
+        });
+
+        res.send(cartWithDetails);
+      } catch (error) {
+        console.error("❌ /cart error:", error.message);
+        res.status(500).send({ error: 'Server error' });
+      }
     });
-
-    res.send(cartWithDetails);
-  } catch (error) {
-    console.error("❌ /cart error:", error.message);
-    res.status(500).send({ error: 'Server error' });
-  }
-});
     // POST cart//
     app.post('/cart', async (req, res) => {
       try {
@@ -358,6 +358,42 @@ async function run() {
         res.status(500).send({ error: 'Internal server error' });
       }
     });
+    //DELETE cart
+    app.delete('/cart', async (req, res) => {
+      try {
+        const { email, productId } = req.query;
+
+        if (!email) {
+          return res.status(400).send({ error: 'Email is required' });
+        }
+
+        const user = await usersCollection.findOne({ email });
+        if (!user) {
+          return res.status(404).send({ error: 'User not found' });
+        }
+
+        // If productId is given, remove only that item
+        if (productId) {
+          await usersCollection.updateOne(
+            { email },
+            { $pull: { cart: { p_id: productId } } }
+          );
+          return res.send({ message: 'Item removed from cart' });
+        }
+
+        // Otherwise, clear the whole cart
+        await usersCollection.updateOne(
+          { email },
+          { $set: { cart: [] } }
+        );
+        res.send({ message: 'Cart cleared' });
+
+      } catch (error) {
+        console.error('Delete cart error:', error);
+        res.status(500).send({ error: 'Server error' });
+      }
+    });
+
 
 
 
