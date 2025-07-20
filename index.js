@@ -395,6 +395,128 @@ async function run() {
     });
 
 
+// PAYMENT api
+    const stripe = require('stripe')(process.env.STRIPE_KEY); // your secret key
+
+    app.post('/create-payment-intent', async (req, res) => {
+      const { amount } = req.body; // amount in BDT (not paisa)
+
+      try {
+        const paymentIntent = await stripe.paymentIntents.create({
+          amount: Math.round(amount * 100), // Stripe uses cents/poisha
+          currency: 'bdt',
+          payment_method_types: ['card'],
+        });
+
+        res.send(paymentIntent.client_secret);
+      } catch (err) {
+        console.error('Stripe error:', err);
+        res.status(500).send({ error: 'Payment failed' });
+      }
+    });
+
+
+    // order api//
+    //ordere collection
+    const ordersCollection = client.db('ph_assignment_12').collection('orders');
+    //Post api
+    app.post('/orders', async (req, res) => {
+      try {
+        const orders = req.body;
+
+        // 🛑 Validate: must be an array and contain valid fields
+        if (!Array.isArray(orders) || orders.length === 0) {
+          return res.status(400).send({ error: 'Invalid orders data' });
+        }
+
+        // Optional: Basic validation for each order object
+        for (const order of orders) {
+          if (
+            !order.userEmail ||
+            !order.sellerEmail ||
+            !order.productId ||
+            !order.productName ||
+            !order.qty ||
+            !order.price ||
+            !order.subtotal ||
+            !order.paymentId ||
+            !order.orderDate
+          ) {
+            return res.status(400).send({ error: 'Missing required order fields' });
+          }
+
+          // Add payment status
+          order.paymentStatus = 'pending';
+
+        }
+
+        // ✅ Insert all orders at once
+        const result = await ordersCollection.insertMany(orders);
+        res.send({ success: true, insertedCount: result.insertedCount });
+      } catch (error) {
+        console.error('Order save error:', error);
+        res.status(500).send({ error: 'Server error while saving orders' });
+      }
+    });
+
+    //admin payment accept related api
+    app.get('/payments', async (req, res) => {
+      try {
+        const payments = await ordersCollection.find().toArray();
+        res.send(payments);
+      } catch (err) {
+        res.status(500).send({ error: 'Failed to fetch payments' });
+      }
+    });
+
+    // Get all sales
+    app.get('/sales', async (req, res) => {
+      try {
+        const { startDate, endDate } = req.query;
+        const query = {};
+
+        const start = new Date(startDate);
+        const end = new Date(endDate);
+
+        if (!isNaN(start) && !isNaN(end)) {
+          query.orderDate = {
+            $gte: start,
+            $lte: end
+          };
+        }
+
+        const result = await ordersCollection.find(query).toArray();
+        res.send(result);
+      } catch (err) {
+        res.status(500).send({ error: 'Failed to fetch sales data' });
+      }
+    });
+
+
+
+    app.patch('/payments/:id', async (req, res) => {
+      const { id } = req.params;
+
+      try {
+        const result = await ordersCollection.updateOne(
+          { _id: new ObjectId(id) },
+          { $set: { paymentStatus: 'paid' } }
+        );
+
+        if (result.modifiedCount === 1) {
+          res.send({ success: true });
+        } else {
+          res.status(404).send({ error: 'Payment not found or already paid' });
+        }
+      } catch (err) {
+        res.status(500).send({ error: 'Failed to update payment' });
+      }
+    });
+
+
+    
+
+
 
 
 
