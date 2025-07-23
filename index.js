@@ -492,8 +492,6 @@ async function run() {
       }
     });
 
-
-
     app.patch('/payments/:id', async (req, res) => {
       const { id } = req.params;
 
@@ -512,15 +510,134 @@ async function run() {
         res.status(500).send({ error: 'Failed to update payment' });
       }
     });
+    // seller payment history
+    // Express route example (Node.js + MongoDB)
+    app.get('/order/seller-payments', async (req, res) => {
+      try {
+        const { sellerEmail, userEmail } = req.query;
+
+        // At least one should be present
+        if (!sellerEmail && !userEmail) {
+          return res.status(400).send({ error: 'sellerEmail or userEmail query param is required' });
+        }
+
+        // Build query dynamically
+        const query = {};
+        if (sellerEmail) query.sellerEmail = sellerEmail;
+        if (userEmail) query.userEmail = userEmail;
+
+        const orders = await ordersCollection
+          .find(query)
+          .project({
+            productName: 1,
+            sellerEmail: 1,
+            userEmail: 1,
+            qty: 1,
+            subtotal: 1,
+            paymentStatus: 1,
+            transactionId: 1,
+            orderDate: 1
+          })
+          .sort({ orderDate: -1 }) // latest first
+          .toArray();
+
+        res.send(orders);
+      } catch (error) {
+        console.error('Error fetching payments:', error);
+        res.status(500).send({ error: 'Server error while fetching payments' });
+      }
+    });
+
+    //Admin utilities
+
+    const adminUtilities = client.db('ph_assignment_12').collection('adminUtilities');
+
+    app.post('/admin/offer-requests', async (req, res) => {
+      const { productId, name, percentage, image, description, sellerEmail } = req.body;
+
+      if (!productId || !percentage) {
+        return res.status(400).send({ message: 'Missing required fields' });
+      }
+
+      const newOffer = {
+        productId,
+        percentage,
+        image,
+        description,
+        sellerEmail,
+        name,
+        status: 'pending',
+        isActive: false,
+        requestedAt: new Date()
+      };
+
+      try {
+        // 1️⃣ Push offer request to adminUtilities
+        const result1 = await adminUtilities.updateOne(
+          {}, // Only one document assumed
+          { $push: { offerRequests: newOffer } },
+          { upsert: true }
+        );
+
+        // 2️⃣ Update product discount
+        const result2 = await productsCollection.updateOne(
+          { _id: new ObjectId(productId) },
+          { $set: { discount: percentage } } // ✅ use 'percentage'
+        );
+
+        res.send({
+          success: true,
+          message: 'Offer request added & product updated',
+          result1,
+          result2
+        });
+      } catch (err) {
+        console.error('Error inserting offer request:', err);
+        res.status(500).send({ success: false, error: 'Internal Server Error' });
+      }
+    });
+
+
+    // GET all banner advertisements from offerRequests
+    app.get('/admin/offer-requests', async (req, res) => {
+      try {
+        const doc = await adminUtilities.findOne({});
+        const requests = doc?.offerRequests || [];
+        res.send(requests);
+      } catch (err) {
+        console.error('Error fetching offer requests:', err);
+        res.status(500).send({ error: 'Internal server error' });
+      }
+    });
+
+    //patch
+   app.patch('/admin/offer-requests/:productId', async (req, res) => {
+      const { productId } = req.params;
+      const { isActive } = req.body;
+
+      try {
+        const result = await adminUtilities.updateOne(
+          { "offerRequests.productId": productId },
+          { $set: { "offerRequests.$.isActive": isActive } }
+        );
+
+        res.send({ success: true, message: 'Offer status updated', result });
+      } catch (err) {
+        console.error('Error updating offer status:', err);
+        res.status(500).send({ success: false, error: 'Internal Server Error' });
+      }
+    });
+
+
+
+
+
+
+
+
 
 
     
-
-
-
-
-
-
 
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
