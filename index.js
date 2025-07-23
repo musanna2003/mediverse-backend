@@ -628,6 +628,66 @@ async function run() {
       }
     });
 
+    
+    // GET all categories
+    app.get('/admin/categories', async (req, res) => {
+      try {
+        const doc = await adminUtilities.findOne({});
+        res.send(doc?.categories || []);
+      } catch (err) {
+        console.error('Error fetching categories:', err);
+        res.status(500).send({ error: 'Failed to fetch categories' });
+      }
+    });
+
+    // POST a new category
+    app.post('/admin/categories', async (req, res) => {
+      const { name, image } = req.body;
+
+      if (!name || !image) {
+        return res.status(400).send({ message: 'Missing name or image' });
+      }
+
+      const newCategory = {
+        _id: new ObjectId(),
+        name,
+        image,
+      };
+
+      try {
+        const result = await adminUtilities.updateOne(
+          {},
+          { $push: { categories: newCategory } },
+          { upsert: true }
+        );
+        res.send({ success: true, message: 'Category added', result });
+      } catch (err) {
+        console.error('Error adding category:', err);
+        res.status(500).send({ error: 'Failed to add category' });
+      }
+    });
+
+    // DELETE a category by its _id
+    app.delete('/admin/categories/:name', async (req, res) => {
+      const categoryId = req.params.name;
+
+      // if (!ObjectId.isValid(categoryId)) {
+      //   return res.status(400).send({ message: 'Invalid category ID' });
+      // }
+
+      try {
+        const result = await adminUtilities.updateOne(
+          {},
+          { $pull: { categories: { name: categoryId } } }
+        );
+        res.send({ success: true, message: 'Category deleted', result });
+      } catch (err) {
+        console.error('Error deleting category:', err);
+        res.status(500).send({ error: 'Failed to delete category' });
+      }
+    });
+
+
 
 
 
