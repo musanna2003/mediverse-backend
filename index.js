@@ -15,7 +15,37 @@ app.use(cors());
 app.use(express.json());
 app.use(cookieParser());
 
+//functions
+const jwt = require('jsonwebtoken');
+
+// function generateToken(user) {
+//   return jwt.sign(
+//     { email: user.email, role: user.role }, // you can include user ID or role
+//     process.env.JWT_SECRET,
+//     { expiresIn: process.env.JWT_EXPIRES_IN }
+//   );
+// }
+
 //custom middle ware
+
+function verifyToken(req, res, next) {
+  const authHeader = req.headers.authorization;
+
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return res.status(401).json({ message: 'Unauthorized' });
+  }
+
+  const token = authHeader.split(' ')[1];
+
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    req.user = decoded; // add user data to request
+    next();
+  } catch (err) {
+    return res.status(403).json({ message: 'Forbidden' });
+  }
+}
+
 
 
 //mongodb
@@ -41,6 +71,22 @@ async function run() {
     res.send('Hello World!')
     })
 
+  // JWT
+    // Example endpoint to generate a token
+    app.post('/jwt', async (req, res) => {
+      const { email } = req.body;
+
+      const user = await usersCollection.findOne({ email });
+      if (!user) return res.status(404).send({ message: 'User not found' });
+
+      const token = jwt.sign({ email: user.email, role: user.role }, process.env.JWT_SECRET, {
+        expiresIn: '1d',
+      });
+
+      res.send({ token }); // send token to frontend
+    });
+
+
   // products related api
     const productsCollection = client.db('ph_assignment_12').collection('products'); // set collecton,
     //dynamic get api
@@ -61,7 +107,7 @@ async function run() {
 
             // 🟡 Filter: only offer products
             if (offer === 'true') {
-            query.offer = true;
+              query.discount = { $gt: 0 }; // Get products with a discount > 0
             }
 
             // 🟡 Filter by seller email
@@ -107,7 +153,7 @@ async function run() {
     });
 
     // POST a new product
-    app.post('/products', async (req, res) => {
+    app.post('/products', verifyToken, async (req, res) => {
         try {
             const product = req.body;
             const result = await productsCollection.insertOne(product);
@@ -119,7 +165,7 @@ async function run() {
     });
 
     //DELETE product
-    app.delete('/products/:id', async (req, res) => {
+    app.delete('/products/:id', verifyToken, async (req, res) => {
         try {
             const id = req.params.id;
             const query = { _id: new ObjectId(id) };
@@ -138,7 +184,7 @@ async function run() {
     });
 
     //PATCH api
-    app.patch('/products/:id', async (req, res) => {
+    app.patch('/products/:id', verifyToken, async (req, res) => {
       try {
         const id = req.params.id;
         const updatedProduct = req.body;
@@ -182,7 +228,7 @@ async function run() {
     });
 
     // GET all
-    app.get('/users', async (req, res) => {
+    app.get('/users', verifyToken, async (req, res) => {
       const { role } = req.query;
       const users = await usersCollection.find().toArray();
       res.send(users);
@@ -191,7 +237,7 @@ async function run() {
     
     
     // Get user by email
-    app.get('/users/profile', async (req, res) => {
+    app.get('/users/profile', verifyToken, async (req, res) => {
       const { email } = req.query;
       if (!email) return res.status(400).send({ message: 'Email is required' });
 
@@ -202,7 +248,7 @@ async function run() {
     });
 
     // Update user info
-    app.put('/users/update', async (req, res) => {
+    app.put('/users/update', verifyToken, async (req, res) => {
       try {
         const { email, _id, ...updates } = req.body; // explicitly exclude _id
         const result = await usersCollection.updateOne(
@@ -219,7 +265,7 @@ async function run() {
   //Sellers cillection
     const sellersCollection = client.db('ph_assignment_12').collection('sellers'); 
     //POST Sellers
-    app.post('/sellers', async (req, res) => {
+    app.post('/sellers', verifyToken, async (req, res) => {
       try {
         const seller = req.body;
 
@@ -239,7 +285,7 @@ async function run() {
     });
 
     //GET api
-    app.get('/seller', async (req, res) => {
+    app.get('/seller', verifyToken, async (req, res) => {
       const { state } = req.query;
       const query = state ? { state } : {};
       const sellers = await sellersCollection.find(query).toArray();
@@ -247,7 +293,7 @@ async function run() {
     });
 
     //DELETE api
-    app.delete('/seller/:email', async (req, res) => {
+    app.delete('/seller/:email', verifyToken, async (req, res) => {
       const email = req.params.email;
 
       try {
@@ -265,7 +311,7 @@ async function run() {
     });
 
     //PUT seller
-    app.put('/seller/state', async (req, res) => {
+    app.put('/seller/state', verifyToken, async (req, res) => {
       try {
         const { email, state } = req.body;
 
@@ -291,7 +337,7 @@ async function run() {
 
   // cart related api//
     // GET api for cart//
-    app.get('/cart', async (req, res) => {
+    app.get('/cart', verifyToken, async (req, res) => {
       try {
         const email = req.query.email;
 
@@ -339,7 +385,7 @@ async function run() {
       }
     });
     // POST cart//
-    app.post('/cart', async (req, res) => {
+    app.post('/cart', verifyToken, async (req, res) => {
       try {
         const { email, p_id, qty } = req.body;
 
@@ -359,7 +405,7 @@ async function run() {
       }
     });
     //DELETE cart
-    app.delete('/cart', async (req, res) => {
+    app.delete('/cart', verifyToken, async (req, res) => {
       try {
         const { email, productId } = req.query;
 
@@ -420,7 +466,7 @@ async function run() {
     //ordere collection
     const ordersCollection = client.db('ph_assignment_12').collection('orders');
     //Post api
-    app.post('/orders', async (req, res) => {
+    app.post('/orders', verifyToken, async (req, res) => {
       try {
         const orders = req.body;
 
@@ -460,7 +506,7 @@ async function run() {
     });
 
     //admin payment accept related api
-    app.get('/payments', async (req, res) => {
+    app.get('/payments', verifyToken, async (req, res) => {
       try {
         const payments = await ordersCollection.find().toArray();
         res.send(payments);
@@ -470,7 +516,7 @@ async function run() {
     });
 
     // Get all sales
-    app.get('/sales', async (req, res) => {
+    app.get('/sales', verifyToken, async (req, res) => {
       try {
         const { startDate, endDate } = req.query;
         const query = {};
@@ -492,7 +538,7 @@ async function run() {
       }
     });
 
-    app.patch('/payments/:id', async (req, res) => {
+    app.patch('/payments/:id', verifyToken, async (req, res) => {
       const { id } = req.params;
 
       try {
@@ -512,7 +558,7 @@ async function run() {
     });
     // seller payment history
     // Express route example (Node.js + MongoDB)
-    app.get('/order/seller-payments', async (req, res) => {
+    app.get('/order/seller-payments', verifyToken, async (req, res) => {
       try {
         const { sellerEmail, userEmail } = req.query;
 
@@ -552,7 +598,7 @@ async function run() {
 
     const adminUtilities = client.db('ph_assignment_12').collection('adminUtilities');
 
-    app.post('/admin/offer-requests', async (req, res) => {
+    app.post('/admin/offer-requests', verifyToken, async (req, res) => {
       const { productId, name, percentage, image, description, sellerEmail } = req.body;
 
       if (!productId || !percentage) {
@@ -611,7 +657,7 @@ async function run() {
     });
 
     //patch
-   app.patch('/admin/offer-requests/:productId', async (req, res) => {
+   app.patch('/admin/offer-requests/:productId', verifyToken, async (req, res) => {
       const { productId } = req.params;
       const { isActive } = req.body;
 
@@ -641,7 +687,7 @@ async function run() {
     });
 
     // POST a new category
-    app.post('/admin/categories', async (req, res) => {
+    app.post('/admin/categories', verifyToken, async (req, res) => {
       const { name, image } = req.body;
 
       if (!name || !image) {
@@ -668,7 +714,7 @@ async function run() {
     });
 
     // DELETE a category by its _id
-    app.delete('/admin/categories/:name', async (req, res) => {
+    app.delete('/admin/categories/:name', verifyToken, async (req, res) => {
       const categoryId = req.params.name;
 
       // if (!ObjectId.isValid(categoryId)) {
@@ -687,17 +733,93 @@ async function run() {
       }
     });
 
+    //aggregation admin
+    app.get('/admin/sales-summary', verifyToken, async (req, res) => {
+      try {
+        const result = await ordersCollection.aggregate([
+          {
+            $group: {
+              _id: '$paymentStatus',
+              totalAmount: { $sum: '$subtotal' },
+              totalOrders: { $sum: 1 }
+            }
+          }
+        ]).toArray();
+
+        let summary = {
+          totalRevenue: 0,
+          totalPaid: 0,
+          totalPending: 0,
+          totalOrders: 0
+        };
+
+        result.forEach(r => {
+          summary.totalRevenue += r.totalAmount;
+          summary.totalOrders += r.totalOrders;
+          if (r._id === 'paid') {
+            summary.totalPaid = r.totalAmount;
+          } else if (r._id === 'pending') {
+            summary.totalPending = r.totalAmount;
+          }
+        });
+
+        res.send(summary);
+
+      } catch (error) {
+        console.error('Error fetching sales summary:', error);
+        res.status(500).send({ message: 'Internal server error' });
+      }
+    });
+
+    // seller dash
+    app.get('/seller/sales-summary', verifyToken, async (req, res) => {
+      const { sellerEmail } = req.query;
+
+      try {
+        const orders = await ordersCollection.find({ sellerEmail }).toArray();
+
+        let totalPaid = 0;
+        let totalPending = 0;
+
+        orders.forEach(order => {
+          if (order.paymentStatus === 'paid') {
+            totalPaid += order.subtotal;
+          } else {
+            totalPending += order.subtotal;
+          }
+        });
+
+        const totalRevenue = totalPaid + totalPending;
+
+        res.send({ totalRevenue, totalPaid, totalPending });
+      } catch (err) {
+        res.status(500).send({ error: 'Failed to get sales summary' });
+      }
+    });
+
+
+    //user summary dashboard
+    app.get('/user/sales-summary', verifyToken, async (req, res) => {
+      const { email } = req.query;
+      if (!email) return res.status(400).send({ message: 'Email is required' });
+
+      const orders = await ordersCollection.find({ userEmail: email }).toArray();
+
+      const totalPaid = orders
+        .filter(o => o.paymentStatus === 'paid')
+        .reduce((sum, o) => sum + o.subtotal, 0);
+
+      const totalPending = orders
+        .filter(o => o.paymentStatus === 'pending')
+        .reduce((sum, o) => sum + o.subtotal, 0);
+
+      const totalOrders = orders.length;
+
+      res.send({ totalPaid, totalPending, totalOrders });
+    });
 
 
 
-
-
-
-
-
-
-
-    
 
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
